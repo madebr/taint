@@ -42,18 +42,19 @@ endif()
 set(install_spirv_tools_opt )
 
 if(TAINT_BUILD_SPIRV_TOOLS)
+    # Enable SPIRV-Tools static targets
+    set(SPIRV_TOOLS_BUILD_STATIC ON CACHE BOOL "Enable SPIRV-Tools static libraries" FORCE)
     if(TAINT_SHARED_SPIRV_TOOLS)
-        set(SPIRV_TOOLS_BUILD_STATIC OFF CACHE BOOL "Enable SPIRV-Tools static libraries (forced to OFF)" FORCE)
+        # Use SPIRV-Tools-shared + SPIRV-Tools-opt
         set(BUILD_SHARED_LIBS TRUE)
         set(install_spirv_tools_opt SPIRV-Tools SPIRV-Tools-opt)
     else()
-        set(SPIRV_TOOLS_BUILD_STATIC ON CACHE BOOL "Enable SPIRV-Tools static libraries (forced to ON)" FORCE)
+        # Use SPIRV-Tools-static + SPIRV-Tools-opt
         set(BUILD_SHARED_LIBS FALSE)
         if(NOT TAINT_BUILD_SHARED_LIBS)
             set(install_spirv_tools_opt SPIRV-Tools-static SPIRV-Tools-opt)
         endif()
     endif()
-    message("BUILD_SHARED_LIBS for SPIRV_Tools: ${BUILD_SHARED_LIBS}")
     set(SKIP_SPIRV_TOOLS_INSTALL ON CACHE BOOL "Disable SPIRV-Tools installation" FORCE)
     set(SPIRV_SKIP_TESTS ON CACHE BOOL "Disable SPIRV-Tools tests" FORCE)
     if(TAINT_DOWNLOAD_SPIRV_TOOLS)
@@ -427,8 +428,8 @@ add_library(taint_tint STATIC
 )
 target_include_directories(taint_tint PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>")
 target_include_directories(taint_tint PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
-target_include_directories(taint_tint PRIVATE "${TAINT_SPIRV_TOOLS_SOURCE_DIR}")
-target_include_directories(taint_tint PRIVATE "${TAINT_SPIRV_TOOLS_BINARY_DIR}")
+target_include_directories(taint_tint PRIVATE ${TAINT_SPIRV_TOOLS_SOURCE_DIR})
+target_include_directories(taint_tint PRIVATE ${TAINT_SPIRV_TOOLS_BINARY_DIR})
 target_compile_features(taint_tint PUBLIC cxx_std_20)
 target_link_libraries(taint_tint PRIVATE SPIRV-Tools-opt)
 target_compile_definitions(taint_tint PUBLIC
