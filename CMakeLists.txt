@@ -18,9 +18,9 @@ endif()
 
 # Tint uses build-time artifacts of SPIRV-Tools, so we need the source and build directory of SPIRV-Tools
 
-set(TAINT_SPIRV_HEADERS_SOURCE_DIR "" CACHE PATH "SPIRV-Headers Source Directory for Tint (used by Taint) (used when TAINT_BUILD_SPV2WGSL && !TAINT_DOWNLOAD_SPIRV_TOOLS)")
-set(TAINT_SPIRV_TOOLS_SOURCE_DIR "" CACHE PATH "SPIRV-Tools Source Directory for Tint (used by Taint) (used when TAINT_BUILD_SPV2WGSL && !TAINT_DOWNLOAD_SPIRV_TOOLS)")
-set(TAINT_SPIRV_TOOLS_BINARY_DIR "" CACHE PATH "SPIRV-Tools Binary Directory for Tint (contains non-public build-time artifacts) (used by Taint) (used when !TAINT_BUILD_SPV2WGSL)")
+set(TAINT_SPIRV_HEADERS_SOURCE_DIR "" CACHE PATH "SPIRV-Headers Source Directory for Tint (used by Taint) (used when TAINT_BUILD_SPIRV_TOOLS && !TAINT_DOWNLOAD_SPIRV_TOOLS)")
+set(TAINT_SPIRV_TOOLS_SOURCE_DIR "" CACHE PATH "SPIRV-Tools Source Directory for Tint (used by Taint) (used when TAINT_BUILD_SPIRV_TOOLS && !TAINT_DOWNLOAD_SPIRV_TOOLS)")
+set(TAINT_SPIRV_TOOLS_BINARY_DIR "" CACHE PATH "SPIRV-Tools Binary Directory for Tint (contains non-public build-time artifacts) (used by Taint) (used when !TAINT_BUILD_SPIRV_TOOLS)")
 
 if(TAINT_SPIRV_HEADERS_SOURCE_DIR AND TAINT_SPIRV_TOOLS_SOURCE_DIR)
     set(TAINT_DOWNLOAD_SPIRV_TOOLS_DEFAULT FALSE)
@@ -31,12 +31,12 @@ endif()
 option(TAINT_INSTALL "Enable taint install targets" ${PROJECT_IS_TOP_LEVEL})
 option(TAINT_BUILD_SPV2WGSL "Build spv2wgsl executable" ON)
 cmake_dependent_option(TAINT_SHARED_SPIRV_TOOLS "Build SPIRV-Tools as a shared library" OFF "TAINT_BUILD_SPIRV_TOOLS" OFF)
-cmake_dependent_option(TAINT_DOWNLOAD_SPIRV_TOOLS "Taint will download SPIRV-Headers and SPIRV-Cross" ${TAINT_DOWNLOAD_SPIRV_TOOLS_DEFAULT} TAINT_BUILD_SPIRV_TOOLS OFF)
+cmake_dependent_option(TAINT_DOWNLOAD_SPIRV_TOOLS "Taint will download SPIRV-Headers and SPIRV-Tool" ${TAINT_DOWNLOAD_SPIRV_TOOLS_DEFAULT} TAINT_BUILD_SPIRV_TOOLS OFF)
 
 set(TAINT_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
 
 if(BUILD_SHARED_LIBS)
-    set(CMAKE_POSITION_INDEPENDENT_CODE)
+    set(CMAKE_POSITION_INDEPENDENT_CODE TRUE)
 endif()
 
 set(install_spirv_tools_opt )
@@ -72,6 +72,7 @@ if(TAINT_BUILD_SPIRV_TOOLS)
             GIT_TAG        ef96ed763b43b59b33b31b362f09a02b729fa1c9 # v2026.4
         )
         FetchContent_MakeAvailable(spirv_headers spirv_tools)
+        set(TAINT_SPIRV_TOOLS_BINARY_DIR "${spirv_tools_BINARY_DIR}")
     else()
         message(STATUS "Using SPIRV-Headers and SPIRV-Tools from variables")
         if(NOT IS_DIRECTORY "${TAINT_SPIRV_HEADERS_SOURCE_DIR}")
@@ -84,10 +85,7 @@ if(TAINT_BUILD_SPIRV_TOOLS)
         add_subdirectory("${TAINT_SPIRV_HEADERS_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/SPIRV-Headers" EXCLUDE_FROM_ALL)
         add_subdirectory("${TAINT_SPIRV_TOOLS_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/SPIRV-Tools" EXCLUDE_FROM_ALL)
         set(spirv_tools_SOURCE_DIR "${TAINT_SPIRV_HEADERS_SOURCE_DIR}/include" "${TAINT_SPIRV_HEADERS_SOURCE_DIR}")
-        set(spirv_tools_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/SPIRV-Tools")
-    endif()
-    if(MSVC AND BUILD_SHARED_LIBS)
-        set_property(TARGET SPIRV-Tools SPIRV-Tools-opt PROPERTY WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
+        set(TAINT_SPIRV_TOOLS_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/SPIRV-Tools")
     endif()
     if(MSVC AND BUILD_SHARED_LIBS)
         # SPIRV-Tools and SPIRV-Tools-opt does not export symbols when building with MSVC
@@ -432,7 +430,7 @@ add_library(taint_tint STATIC
 target_include_directories(taint_tint PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>")
 target_include_directories(taint_tint PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
 target_include_directories(taint_tint PRIVATE "${spirv_tools_SOURCE_DIR}")
-target_include_directories(taint_tint PRIVATE "${spirv_tools_BINARY_DIR}")
+target_include_directories(taint_tint PRIVATE "${TAINT_SPIRV_TOOLS_BINARY_DIR}")
 target_compile_features(taint_tint PUBLIC cxx_std_20)
 target_link_libraries(taint_tint PRIVATE SPIRV-Tools-opt)
 target_compile_definitions(taint_tint PUBLIC
