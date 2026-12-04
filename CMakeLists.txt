@@ -43,13 +43,14 @@ set(install_spirv_tools_opt )
 
 if(TAINT_BUILD_SPIRV_TOOLS)
     # Enable SPIRV-Tools static targets
-    set(SPIRV_TOOLS_BUILD_STATIC ON CACHE BOOL "Enable SPIRV-Tools static libraries" FORCE)
     if(TAINT_SHARED_SPIRV_TOOLS)
-        # Use SPIRV-Tools-shared + SPIRV-Tools-opt
+        # Use SPIRV-Tools + SPIRV-Tools-opt
+        set(SPIRV_TOOLS_BUILD_STATIC OFF CACHE BOOL "Enable SPIRV-Tools static libraries (forced to OFF)" FORCE)
         set(BUILD_SHARED_LIBS TRUE)
         set(install_spirv_tools_opt SPIRV-Tools SPIRV-Tools-opt)
     else()
         # Use SPIRV-Tools-static + SPIRV-Tools-opt
+        set(SPIRV_TOOLS_BUILD_STATIC ON CACHE BOOL "Enable SPIRV-Tools static libraries (forced to ON)" FORCE)
         set(BUILD_SHARED_LIBS FALSE)
         if(NOT TAINT_BUILD_SHARED_LIBS)
             set(install_spirv_tools_opt SPIRV-Tools-static SPIRV-Tools-opt)
@@ -90,8 +91,8 @@ if(TAINT_BUILD_SPIRV_TOOLS)
         set(TAINT_SPIRV_TOOLS_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/SPIRV-Tools")
     endif()
     if(MSVC AND BUILD_SHARED_LIBS)
-        # SPIRV-Tools-shared and SPIRV-Tools-opt do not export symbols when building with MSVC
-        set_property(TARGET SPIRV-Tools-shared SPIRV-Tools-opt PROPERTY WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
+        # SPIRV-Tools and SPIRV-Tools-opt do not export symbols when building with MSVC
+        set_property(TARGET SPIRV-Tools SPIRV-Tools-opt PROPERTY WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
     endif()
 else()
     find_package(SPIRV-Tools REQUIRED)
