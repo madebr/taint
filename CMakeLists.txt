@@ -93,7 +93,7 @@ else()
         FetchContent_MakeAvailable(spirv_headers spirv_tools)
         set(spirv_tools_additional_dirs
             "${spirv_headers_SOURCE_DIR}"
-            "${spirv_tools_SOURCE_DIR}/include"
+            "${spirv_tools_SOURCE_DIR}"
             "${spirv_tools_BINARY_DIR}"
         )
     else()
@@ -109,7 +109,7 @@ else()
         add_subdirectory("${TAINT_SPIRV_TOOLS_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/SPIRV-Tools" EXCLUDE_FROM_ALL)
         set(spirv_tools_additional_dirs
             "${TAINT_SPIRV_HEADERS_SOURCE_DIR}"
-            "${TAINT_SPIRV_TOOLS_SOURCE_DIR}/include"
+            "${TAINT_SPIRV_TOOLS_SOURCE_DIR}"
             "${CMAKE_CURRENT_BINARY_DIR}/SPIRV-Tools"
         )
     endif()
@@ -442,8 +442,7 @@ add_library(taint_tint STATIC
 )
 target_include_directories(taint_tint PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>")
 target_include_directories(taint_tint PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
-target_include_directories(taint_tint PRIVATE ${TAINT_SPIRV_TOOLS_SOURCE_DIR})
-target_include_directories(taint_tint PRIVATE ${TAINT_SPIRV_TOOLS_BINARY_DIR})
+target_include_directories(taint_tint PUBLIC "$<BUILD_INTERFACE:${spirv_tools_additional_dirs}>")
 target_compile_features(taint_tint PUBLIC cxx_std_20)
 target_link_libraries(taint_tint PRIVATE SPIRV-Tools-opt)
 target_compile_definitions(taint_tint PUBLIC
