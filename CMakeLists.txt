@@ -10,28 +10,26 @@ include(GNUInstallDirs)
 
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-if(TARGET SPIRV-Tools-opt)
-    set(TAINT_BUILD_SPIRV_TOOLS OFF)
-else()
-    set(TAINT_BUILD_SPIRV_TOOLS ON)
-endif()
+#[==[
+if TARGET SPIRV-Tools-opt:
+    use pre-exising SPIRV-Tools-opt target and TAINT_SPIRV_TOOLS_BINARY_DIR
+else if !TAINT_VENDORED:
+    use find_package AND TAINT_SPIRV_TOOLS_BINARY_DIR
+else if TAINT_DOWNLOAD:
+    use fetch
+else:
+    use TAINT_SPIRV_HEADERS_SOURCE_DIR, TAINT_SPIRV_TOOLS_SOURCE_DIR
+]==]
 
-# Tint uses build-time artifacts of SPIRV-Tools, so we need the source and build directory of SPIRV-Tools
-
-set(TAINT_SPIRV_HEADERS_SOURCE_DIR "" CACHE PATH "SPIRV-Headers Source Directory for Tint (used by Taint) (used when TAINT_BUILD_SPIRV_TOOLS && !TAINT_DOWNLOAD_SPIRV_TOOLS)")
-set(TAINT_SPIRV_TOOLS_SOURCE_DIR "" CACHE PATH "SPIRV-Tools Source Directory for Tint (used by Taint) (used when TAINT_BUILD_SPIRV_TOOLS && !TAINT_DOWNLOAD_SPIRV_TOOLS)")
-set(TAINT_SPIRV_TOOLS_BINARY_DIR "" CACHE PATH "SPIRV-Tools Binary Directory for Tint (contains non-public build-time artifacts) (used by Taint) (used when !TAINT_BUILD_SPIRV_TOOLS)")
-
-if(TAINT_SPIRV_HEADERS_SOURCE_DIR AND TAINT_SPIRV_TOOLS_SOURCE_DIR)
-    set(TAINT_DOWNLOAD_SPIRV_TOOLS_DEFAULT FALSE)
-else()
-    set(TAINT_DOWNLOAD_SPIRV_TOOLS_DEFAULT TRUE)
-endif()
+cmake_dependent_option(TAINT_VENDORED "Build dependencies (SPIRV-Headers and SPIRV-Tools)" ON "NOT TARGET SPIRV-Tools-opt" OFF)
+cmake_dependent_option(TAINT_DOWNLOAD "Download dependencies (SPIRV-Headers and SPIRV-Tools)" ON "NOT TARGET SPIRV-Tools-opt AND TAINT_VENDORED" OFF)
+set(TAINT_SPIRV_HEADERS_SOURCE_DIR "" CACHE PATH "SPIRV-Headers Source Directory for Tint (used by Taint) (used when NOT TARGET SPIRV-Tools-opt && TAINT_VENDORED && !TAINT_DOWNLOAD)")
+set(TAINT_SPIRV_TOOLS_SOURCE_DIR "" CACHE PATH "SPIRV-Tools Source Directory for Tint (used by Taint) (used when NOT TARGET SPIRV-Tools-opt && TAINT_VENDORED && !TAINT_DOWNLOAD)")
+set(TAINT_SPIRV_TOOLS_BINARY_DIR "" CACHE PATH "SPIRV-Tools Binary Directory for Tint (contains non-public build-time artifacts) (used by Taint) (used when TARGET SPIRV-Tools-opt || !TAINT_VENDORED)")
 
 option(TAINT_INSTALL "Enable taint install targets" ${PROJECT_IS_TOP_LEVEL})
 option(TAINT_BUILD_SPV2WGSL "Build spv2wgsl executable" ON)
-cmake_dependent_option(TAINT_SHARED_SPIRV_TOOLS "Build SPIRV-Tools as a shared library" OFF "TAINT_BUILD_SPIRV_TOOLS" OFF)
-cmake_dependent_option(TAINT_DOWNLOAD_SPIRV_TOOLS "Taint will download SPIRV-Headers and SPIRV-Tool" ${TAINT_DOWNLOAD_SPIRV_TOOLS_DEFAULT} TAINT_BUILD_SPIRV_TOOLS OFF)
+cmake_dependent_option(TAINT_SHARED_SPIRV_TOOLS "Build SPIRV-Tools as a shared library" OFF "NOT TARGET SPIRV-Tools-opt AND TAINT_VENDORED" OFF)
 
 set(TAINT_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
 
@@ -41,7 +39,26 @@ endif()
 
 set(install_spirv_tools_opt )
 
-if(TAINT_BUILD_SPIRV_TOOLS)
+set(spirv_tools_additional_dirs )
+
+if(TARGET SPIRV-Tools-opt)
+    message(STATUS "Taint is using pre-exising SPIRV-Tools-opt target")
+    if(NOT IS_DIRECTORY "${TAINT_SPIRV_TOOLS_BINARY_DIR}")
+        message(FATAL_ERROR "Tint requires binary directory of SPIRV-Tools (define TAINT_SPIRV_TOOLS_BINARY_DIR)")
+    endif()
+    set(spirv_tools_additional_dirs "${TAINT_SPIRV_TOOLS_BINARY_DIR}")
+elif(NOT TAINT_VENDORED)
+    message(STATUS "Taint is using find_package to detect SPIRV-Tools")
+    find_package(SPIRV-Tools REQUIRED)
+    find_package(SPIRV-Tools-opt REQUIRED)
+    if(NOT TARGET SPIRV-Tools-opt)
+        message(FATAL_ERROR "SPIRV-Tools CMake package does not provide SPIRV-Tools-opt target")
+    endif()
+    if(NOT IS_DIRECTORY "${TAINT_SPIRV_TOOLS_BINARY_DIR}")
+        message(FATAL_ERROR "Tint requires binary directory of SPIRV-Tools (define TAINT_SPIRV_TOOLS_BINARY_DIR)")
+    endif()
+    set(spirv_tools_additional_dirs "${TAINT_SPIRV_TOOLS_BINARY_DIR}")
+else()
     # Enable SPIRV-Tools static targets
     if(TAINT_SHARED_SPIRV_TOOLS)
         # Use SPIRV-Tools + SPIRV-Tools-opt
@@ -58,7 +75,7 @@ if(TAINT_BUILD_SPIRV_TOOLS)
     endif()
     set(SKIP_SPIRV_TOOLS_INSTALL ON CACHE BOOL "Disable SPIRV-Tools installation" FORCE)
     set(SPIRV_SKIP_TESTS ON CACHE BOOL "Disable SPIRV-Tools tests" FORCE)
-    if(TAINT_DOWNLOAD_SPIRV_TOOLS)
+    if(TAINT_DOWNLOAD)
         message(STATUS "Download/configure/build SPIRV-Headers and SPIRV-Tools")
         include(FetchContent)
         FetchContent_Declare(
@@ -74,8 +91,11 @@ if(TAINT_BUILD_SPIRV_TOOLS)
             GIT_TAG        ef96ed763b43b59b33b31b362f09a02b729fa1c9 # v2026.4
         )
         FetchContent_MakeAvailable(spirv_headers spirv_tools)
-        set(TAINT_SPIRV_TOOLS_SOURCE_DIR "${spirv_headers_SOURCE_DIR}" "${spirv_tools_SOURCE_DIR}")
-        set(TAINT_SPIRV_TOOLS_BINARY_DIR "${spirv_tools_BINARY_DIR}")
+        set(spirv_tools_additional_dirs
+            "${spirv_headers_SOURCE_DIR}"
+            "${spirv_tools_SOURCE_DIR}/include"
+            "${spirv_tools_BINARY_DIR}"
+        )
     else()
         message(STATUS "Using SPIRV-Headers and SPIRV-Tools from variables")
         if(NOT IS_DIRECTORY "${TAINT_SPIRV_HEADERS_SOURCE_DIR}")
@@ -87,26 +107,15 @@ if(TAINT_BUILD_SPIRV_TOOLS)
 
         add_subdirectory("${TAINT_SPIRV_HEADERS_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/SPIRV-Headers" EXCLUDE_FROM_ALL)
         add_subdirectory("${TAINT_SPIRV_TOOLS_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/SPIRV-Tools" EXCLUDE_FROM_ALL)
-        set(TAINT_SPIRV_TOOLS_SOURCE_DIR "${TAINT_SPIRV_HEADERS_SOURCE_DIR}/include" "${TAINT_SPIRV_HEADERS_SOURCE_DIR}")
-        set(TAINT_SPIRV_TOOLS_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/SPIRV-Tools")
+        set(spirv_tools_additional_dirs
+            "${TAINT_SPIRV_HEADERS_SOURCE_DIR}"
+            "${TAINT_SPIRV_TOOLS_SOURCE_DIR}/include"
+            "${CMAKE_CURRENT_BINARY_DIR}/SPIRV-Tools"
+        )
     endif()
     if(MSVC AND BUILD_SHARED_LIBS)
         # SPIRV-Tools and SPIRV-Tools-opt do not export symbols when building with MSVC
         set_property(TARGET SPIRV-Tools SPIRV-Tools-opt PROPERTY WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
-    endif()
-else()
-    if(NOT IS_DIRECTORY "${TAINT_SPIRV_TOOLS_BINARY_DIR}")
-        message(FATAL_ERROR "TAINT_SPIRV_TOOLS_BINARY_DIR is not a directory. It must contain SPIRV-Tools's build directory (containing build-time artifacts)")
-    endif()
-    if(TARGET SPIRV-Tools-opt)
-        message(STATUS "Using already-existing SPIRV-Tools-opt target")
-    else()
-        find_package(SPIRV-Tools REQUIRED)
-        find_package(SPIRV-Tools-opt REQUIRED)
-        if(NOT TARGET SPIRV-Tools-opt)
-            message(FATAL_ERROR "SPIRV-Tools CMake package does not provide SPIRV-Tools-opt target")
-        endif()
-        message(STATUS "SPIRV-Tools-opt target is available: taint will not download/configure/build SPIRV-Tools")
     endif()
 endif()
 
